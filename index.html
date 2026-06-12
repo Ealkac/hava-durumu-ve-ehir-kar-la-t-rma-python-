@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html class="light" lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <title>SkyTrack | Hava Durumu Tahmini</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=Material+Symbols+Outlined:wght@400" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        tailwind.config = { darkMode: "class", theme: { extend: { colors: { "primary": "#0058bc" } } } }
+    </script>
+    <style>
+        * { -webkit-tap-highlight-color: transparent !important; outline: none !important; box-shadow: none !important; ring: 0 !important; }
+        html, body { height: 100%; overflow: hidden; margin: 0; padding: 0; }
+        .glass-panel { background: rgba(255, 255, 255, 0.45); backdrop-filter: blur(25px); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 32px; transition: all 0.3s ease; }
+        .dark .glass-panel { background: rgba(18, 18, 18, 0.9); border-color: rgba(255, 255, 255, 0.1); }
+        .atmospheric-bg { background: radial-gradient(circle at 20% 20%, #d8e2ff 0%, #fcf8fb 50%, #ffdf9e 100%); background-attachment: fixed; }
+        .dark .atmospheric-bg { background: radial-gradient(circle at 10% 10%, #1a1a1a 0%, #0a0a0a 100%); }
+        .nav-item { transition: all 0.4s ease; color: #71717a; font-weight: 800; font-size: 13px; }
+        .nav-item.active { background: #0058bc !important; color: white !important; transform: translateX(10px); box-shadow: 0 10px 40px rgba(0, 88, 188, 0.3); }
+        #map { height: 620px; border-radius: 32px; width: 100%; border: none !important; z-index: 10; background: #0b0e14; }
+        .elite-badge { background: rgba(0,0,0,0.85); color: white; padding: 6px 14px; border-radius: 8px; font-weight: 800; font-size: 11px; border: 1.5px solid rgba(255,255,255,0.15); backdrop-filter: blur(10px); white-space: nowrap; pointer-events: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 8px 20px rgba(0,0,0,0.4); transition: transform 0.2s ease; }
+        .premium-input { background: rgba(255,255,255,0.4); border: 1px solid rgba(255,255,255,0.5); border-radius: 16px; padding: 12px 24px; font-weight: 700; width: 100%; text-align: left; transition: all 0.3s ease; }
+        .dark .premium-input { background: rgba(0,0,0,0.2); border-color: rgba(255,255,255,0.05); color: white; }
+    </style>
+</head>
+<body class="atmospheric-bg text-zinc-900 dark:text-zinc-200 min-h-screen font-['Plus_Jakarta_Sans']">
+    <div class="flex h-screen overflow-hidden relative">
+        <aside class="flex flex-col h-full w-80 bg-white/40 dark:bg-zinc-950/40 backdrop-blur-3xl border-r border-white/50 dark:border-white/10 py-12 z-50">
+            <div class="px-8 mb-16"><h1 class="text-4xl font-black text-primary tracking-tighter">SkyTrack</h1><p class="text-[10px] uppercase font-black opacity-30 mt-1 tracking-[4px]">Hava Durumu Tahmini</p></div>
+            <nav id="sidebarNav" class="flex-1 px-4 space-y-4">
+                <div onclick="showView('dashboard')" id="navDash" class="nav-item active flex items-center gap-4 px-7 py-5 rounded-3xl cursor-pointer"><span class="material-symbols-outlined">dashboard</span> <span data-lang="nav_dash">Anasayfa</span></div>
+                <div onclick="showView('map')" id="navMap" class="nav-item flex items-center gap-4 px-7 py-5 rounded-3xl cursor-pointer"><span class="material-symbols-outlined">radar</span> <span data-lang="nav_map">Radar Analizi</span></div>
+                <div onclick="showView('compare')" id="navComp" class="nav-item flex items-center gap-4 px-7 py-5 rounded-3xl cursor-pointer"><span class="material-symbols-outlined">compare_arrows</span> <span data-lang="nav_comp">Şehir Karşılaştırması</span></div>
+                <div onclick="showView('settings')" id="navSett" class="nav-item flex items-center gap-4 px-7 py-5 rounded-3xl cursor-pointer"><span class="material-symbols-outlined">settings</span> <span data-lang="nav_sett">Ayarlar</span></div>
+            </nav>
+        </aside>
+
+        <main class="flex-1 flex flex-col p-14 overflow-y-auto custom-scrollbar relative">
+            <div id="dashboardView" class="view-content space-y-12">
+                <header class="flex justify-center mb-4"><div class="flex items-center gap-4 w-full max-w-2xl glass-panel p-2 rounded-full shadow-2xl transition-all focus-within:bg-white"><input id="searchInput" class="flex-1 pl-10 py-3 bg-transparent text-xl font-bold dark:text-white border-none" data-lang-placeholder="search_ph"><button onclick="handleSearch()" class="px-12 py-3.5 bg-primary text-white rounded-full font-black text-sm uppercase tracking-widest" data-lang="btn_search">ARA</button></div></header>
+                <div id="weatherHero" class="glass-panel p-12 min-h-[440px] flex flex-col items-center justify-center shadow-2xl border-none"><p class="opacity-40 font-black italic text-2xl uppercase tracking-widest text-center" data-lang="hero_wait">Sistem Gözleme Hazır</p></div>
+                <div class="grid grid-cols-12 gap-8"><div class="col-span-8 glass-panel p-10 h-[460px] border-none"><canvas id="weatherChart"></canvas></div><div class="col-span-4 glass-panel p-10 border-none"><div id="forecastList" class="space-y-4"></div></div></div>
+            </div>
+
+            <div id="mapView" class="view-content hidden h-full pt-8"><div class="glass-panel p-4 h-full shadow-2xl relative bg-[#0b0e14] border-none overflow-hidden"><div class="absolute top-8 left-8 z-[100] space-y-4"><div class="glass-panel px-6 py-4 rounded-2xl border border-primary/20 bg-primary/10"><h3 class="font-black text-primary text-sm uppercase tracking-widest flex items-center gap-2"><span class="material-symbols-outlined text-sm animate-pulse">radar</span> <span data-lang="map_title">Veri Ağı</span></h3></div></div><div id="map"></div></div></div>
+
+            <div id="compareView" class="view-content hidden space-y-12 pt-8">
+                <div class="flex justify-center"><div class="glass-panel p-3 rounded-full flex items-center gap-5 w-full max-w-4xl shadow-2xl border-none"><input id="compInput1" class="flex-1 px-10 py-4 bg-transparent font-black border-none" data-lang-placeholder="comp_ph_1"><div class="w-[2px] h-10 bg-zinc-400/20"></div><input id="compInput2" class="flex-1 px-10 py-4 bg-transparent font-black border-none" data-lang-placeholder="comp_ph_2"><button onclick="handleCompare()" class="px-14 py-4 bg-primary text-white rounded-full font-black" data-lang="btn_analyse">KIYASLA</button></div></div>
+                <div id="compareGrid" class="grid grid-cols-2 gap-10"></div>
+            </div>
+
+            <div id="settingsView" class="view-content hidden">
+                <div class="max-w-4xl mx-auto space-y-10">
+                    <header class="text-center space-y-2"><h2 class="text-6xl font-black text-primary tracking-tighter" data-lang="sett_title">Ayarlar</h2><p class="font-bold opacity-30 uppercase tracking-[6px] text-xs">Uygulama Yapılandırması</p></header>
+                    <div class="grid grid-cols-2 gap-8">
+                        <div class="glass-panel p-8 border-none space-y-6"><div class="flex items-center gap-4 text-primary"><span class="material-symbols-outlined">palette</span><h3 class="font-black" data-lang="sett_view">Görünüm</h3></div><button onclick="setTheme('light')" class="premium-input bg-white/20">Aydınlık Mod</button><button onclick="setTheme('dark')" class="premium-input bg-zinc-900/20">Karanlık Mod</button></div>
+                        <div class="glass-panel p-8 border-none space-y-6"><div class="flex items-center gap-4 text-primary"><span class="material-symbols-outlined">language</span><h3 class="font-black" data-lang="sett_lang">Uygulama Dili</h3></div><select onchange="updateLang(this.value)" class="premium-input border-none focus:ring-0 bg-primary/5 text-primary"><option value="tr">Türkçe (TR)</option><option value="en">English (EN)</option></select></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const langs = {
+            tr: { nav_dash: "Ana Sayfa", nav_map: "Canlı Harita", nav_comp: "Şehir Karşılaştırması", nav_sett: "Ayarlar", search_ph: "Şehir ara...", btn_search: "ARA", hero_wait: "Sistem Gözleme Hazır", map_title: "Canlı Harita", comp_ph_1: "Bölge 1", comp_ph_2: "Bölge 2", btn_analyse: "KIYASLA", sett_title: "Ayarlar", sett_view: "Görünüm", sett_lang: "Dil Tercihi", sorgu: "VERİLER İŞLENİYOR...", hum: "Nem", wind: "Rüzgar", w: { 0: "Güneşli", 1: "Açık", 2: "Bulutlu", 3: "Kapalı", 45: "Sisli", 61: "Yağmurlu", 71: "Karlı", 95: "Fırtınalı" } },
+            en: { nav_dash: "Dashboard", nav_map: "Live Map", nav_comp: "City Comparison", nav_sett: "Settings", search_ph: "Search city...", btn_search: "SEARCH", hero_wait: "System Ready", map_title: "Live Map", comp_ph_1: "Region 1", comp_ph_2: "Region 2", btn_analyse: "COMPARE", sett_title: "Settings", sett_view: "Appearance", sett_lang: "Language", sorgu: "PROCESSING DATA...", hum: "Humidity", wind: "Wind", w: { 0: "Sunny", 1: "Clear", 2: "Cloudy", 3: "Overcast", 45: "Foggy", 61: "Rainy", 71: "Snowy", 95: "Stormy" } }
+        };
+        let curLang = 'tr';
+        function updateLang(l) {
+            curLang = l; document.querySelectorAll('[data-lang]').forEach(el => el.innerText = langs[l][el.getAttribute('data-lang')]);
+            document.querySelectorAll('[data-lang-placeholder]').forEach(el => el.placeholder = langs[l][el.getAttribute('data-lang-placeholder')]);
+            if(lastData) renderData(lastData);
+        }
+
+        let lastData = null; let chart = null; let map = null; let glowL = L.layerGroup(); let labelL = L.layerGroup();
+        const initialCities = [{n:"İstanbul", lat:41.00, lon:28.97}, {n:"Ankara", lat:39.93, lon:32.85}, {n:"İzmir", lat:38.42, lon:27.14}];
+        let dynamicCities = [];
+
+        function showView(v) {
+            document.querySelectorAll('.view-content').forEach(x => x.classList.add('hidden')); document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active', 'text-white'));
+            document.getElementById(v + 'View').classList.remove('hidden');
+            const navMap = { dashboard: 'navDash', map: 'navMap', compare: 'navComp', settings: 'navSett' };
+            document.getElementById(navMap[v]).classList.add('active', 'text-white');
+            if(v === 'map') setTimeout(initRadar, 200);
+        }
+
+        async function initRadar() {
+            if(!map) { map = L.map('map', { zoomControl: false, minZoom: 5, maxZoom: 14 }).setView([39.1, 35.4], 6); L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map); glowL.addTo(map); labelL.addTo(map); map.on('zoomend', scaleBadges); }
+            glowL.clearLayers(); labelL.clearLayers();
+            for (const c of [...initialCities, ...dynamicCities]) {
+                const r = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m&timezone=auto`)).json();
+                const t = Math.round(r.current.temperature_2m); const col = t < 12 ? '#00ccff' : (t < 22 ? '#10ff00' : '#ff0000');
+                L.circle([c.lat, c.lon], { radius: 70000, color: col, fillColor: col, fillOpacity: 0.15, weight: 0 }).addTo(glowL);
+                L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'p', html: `<div class="elite-badge city-label">${c.n}: ${t}°</div>`, iconSize:[0,0] }) }).addTo(labelL);
+            }
+            scaleBadges();
+        }
+        function scaleBadges() { document.querySelectorAll('.city-label').forEach(el => el.style.transform = `scale(${map.getZoom() < 7 ? 0.7 : (map.getZoom() < 10 ? 1 : 1.3)})`); }
+
+        async function handleSearch() {
+            const q = document.getElementById('searchInput').value; if(!q) return;
+            const hero = document.getElementById('weatherHero');
+            hero.innerHTML = `<div class="flex flex-col items-center gap-6"><div class="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div><p class="text-2xl font-black text-primary animate-pulse tracking-[4px] uppercase">${langs[curLang].sorgu}</p></div>`;
+            const d = await pywebview.api.get_weather(q); if(d.error) { hero.innerHTML = `<p class="text-red-500 font-bold">${d.error}</p>`; return; }
+            lastData = d; if(!dynamicCities.find(c => c.n === d.loc.name)) dynamicCities.push({n: d.loc.name, lat: d.loc.lat, lon: d.loc.lon});
+            renderData(d);
+        }
+        function renderData(d) {
+            const c = d.weather.current; const w = langs[curLang].w[c.weather_code] || langs[curLang].w[0];
+            document.getElementById('weatherHero').innerHTML = `<div class="w-full h-full flex flex-col justify-between"><div class="flex justify-between items-start"><div><h2 class="text-7xl font-black text-primary tracking-tighter">${d.loc.name}</h2><p class="text-2xl font-bold opacity-30 mt-2">${new Date().toLocaleDateString(curLang === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' })}</p><div class="mt-4 flex gap-4 uppercase font-black text-sm tracking-widest text-primary"><span>${langs[curLang].hum}: %${c.relative_humidity_2m}</span><span>${langs[curLang].wind}: ${c.wind_speed_10m} km/h</span></div></div><div class="bg-white/40 dark:bg-zinc-800/40 p-10 rounded-32 text-9xl">${getIcon(c.weather_code)}</div></div><div><span class="text-[130px] font-black leading-none">${Math.round(c.temperature_2m)}°C</span></div></div>`;
+            let fHTML = ''; for (let i = 0; i < 7; i++) fHTML += `<div class="flex items-center justify-between p-4 glass-panel rounded-2xl"><span class="font-bold opacity-30 uppercase text-xs">${new Date(d.weather.daily.time[i]).toLocaleDateString(curLang === 'tr' ? 'tr-TR' : 'en-US', { weekday: 'short' })}</span><span class="text-3xl">${getIcon(d.weather.daily.weather_code[i])}</span><span class="font-black text-xl text-primary">${Math.round(d.weather.daily.temperature_2m_max[i])}°</span></div>`;
+            document.getElementById('forecastList').innerHTML = fHTML; renderChart(d.weather.hourly);
+        }
+        function renderChart(h) {
+            const ctx = document.getElementById('weatherChart').getContext('2d'); if(chart) chart.destroy();
+            chart = new Chart(ctx, { type: 'line', data: { labels: h.time.slice(0, 24).map(t => new Date(t).getHours() + ":00"), datasets: [{ data: h.temperature_2m.slice(0, 24), borderColor: '#0058bc', backgroundColor: 'rgba(0, 88, 188, 0.1)', fill: true, tension: 0.5, pointRadius: 2 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { display: false }, x: { grid: { display: false } } } } });
+        }
+        function getIcon(c) { const m = { 0: "☀️", 1: "🌤️", 2: "⛅", 3: "☁️", 45: "🌫️", 61: "🌧️", 71: "❄️", 95: "🌩️" }; return m[c] || "🌤️"; }
+        function setTheme(m) { document.documentElement.classList[m === 'dark' ? 'add' : 'remove']('dark'); }
+        async function handleCompare() {
+            const q = [document.getElementById('compInput1').value, document.getElementById('compInput2').value]; if(!q[0] || !q[1]) return;
+            const res = await Promise.all(q.map(city => pywebview.api.get_weather(city)));
+            let gridHTML = '';
+            res.forEach((d, i) => {
+                if(d.error) return;
+                const c = d.weather.current; const daily = d.weather.daily;
+                let forecastHTML = '<div class="mt-8 space-y-2 border-t border-black/5 pt-6">';
+                for(let j=0; j<7; j++) forecastHTML += `<div class="flex justify-between items-center text-xs opacity-60"><span class="font-bold">${new Date(daily.time[j]).toLocaleDateString(curLang==='tr'?'tr-TR':'en-US', {weekday:'short'})}</span><span>${getIcon(daily.weather_code[j])}</span><span class="font-black">${Math.round(daily.temperature_2m_max[j])}° / ${Math.round(daily.temperature_2m_min[j])}°</span></div>`;
+                forecastHTML += '</div>';
+                gridHTML += `<div class="glass-panel p-10 space-y-6 animate-in fade-in slide-in-from-bottom-4"><div class="flex justify-between items-start"><h4 class="text-4xl font-black text-primary">${d.loc.name}</h4><span class="text-5xl">${getIcon(c.weather_code)}</span></div><div class="text-7xl font-black">${Math.round(c.temperature_2m)}°C</div><div class="grid grid-cols-2 gap-4"><div class="p-4 bg-white/30 dark:bg-black/20 rounded-2xl"><p class="text-[10px] font-black opacity-30 uppercase">${langs[curLang].hum}</p><p class="text-xl font-bold">%${c.relative_humidity_2m}</p></div><div class="p-4 bg-white/30 dark:bg-black/20 rounded-2xl"><p class="text-[10px] font-black opacity-30 uppercase">${langs[curLang].wind}</p><p class="text-xl font-bold">${c.wind_speed_10m} km/h</p></div></div>${forecastHTML}</div>`;
+            });
+            document.getElementById('compareGrid').innerHTML = gridHTML;
+        }
+        updateLang('tr');
+    </script>
+</body>
+</html>
